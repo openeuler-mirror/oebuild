@@ -23,6 +23,7 @@ from oebuild.feature_resolver import (
     FeatureNotFoundError,
     FeatureRegistry,
     FeatureResolver,
+    ResolutionError,
 )
 
 
@@ -327,6 +328,92 @@ class FeatureResolverSelectsClosureTest(unittest.TestCase):
         self.assertIn('x/a', ids)
         self.assertIn('x/b', ids)
         self.assertIn('x/c', ids)
+
+
+class FeatureRegistryLegacyFlatTest(unittest.TestCase):
+    """Backward compatibility: legacy flat layout + old schema.
+
+    Older yocto-meta-openeuler branches (e.g. openEuler-24.03-LTS) ship
+    features as flat *.yaml files under features/ using 'type: feature',
+    a pipe-separated 'support' string, and top-level local_conf/layers/repos.
+    The registry must load these into the categorized schema.
+    """
+
+    def setUp(self):
+        self.workspace = tempfile.TemporaryDirectory()
+        self.features_dir = pathlib.Path(self.workspace.name) / 'features'
+        self.features_dir.mkdir(parents=True)
+        # A flat legacy file with support + local_conf + layers.
+        (self.features_dir / 'mcs.yaml').write_text(textwrap.dedent("""
+            type: feature
+
+            support: qemu-aarch64|raspberrypi4-64|x86-64
+
+            layers:
+            - yocto-meta-openeuler/rtos/meta-openeuler-rtos
+
+            local_conf: |
+              MCS_FEATURES ?= "openamp"
+              DISTRO_FEATURES:append = " mcs"
+        """))
+        # A flat legacy file with no support (machine-unconstrained).
+        (self.features_dir / 'systemd.yaml').write_text(textwrap.dedent("""
+            type: feature
+
+            local_conf: |
+              INIT_MANAGER = "systemd"
+        """))
+        # A flat legacy file with dict-form repos.
+        (self.features_dir / 'hmi.yaml').write_text(textwrap.dedent("""
+            type: feature
+
+            repos:
+              yocto-meta-qt5:
+                url: https://example.com/yocto-meta-qt5.git
+                path: yocto-meta-qt5
+                refspec: dev_kirkstone
+
+            local_conf: |
+              DISTRO_FEATURES:append = " hmi "
+        """))
+        self.registry = FeatureRegistry(self.features_dir)
+
+    def test_all_flat_files_loaded(self):
+        self.assertEqual(len(self.registry.features_by_full_id), 3)
+
+    def test_support_pipe_string_split_into_machines(self):
+        mcs = self.registry.features_by_full_id['mcs']
+        self.assertEqual(
+            mcs.machines,
+            ['qemu-aarch64', 'raspberrypi4-64', 'x86-64'],
+        )
+
+    def test_top_level_local_conf_moves_into_config(self):
+        systemd = self.registry.features_by_full_id['systemd']
+        self.assertTrue(systemd.config.local_conf)
+        self.assertIn('INIT_MANAGER = "systemd"', systemd.config.local_conf[0])
+
+    def test_top_level_layers_move_into_config(self):
+        mcs = self.registry.features_by_full_id['mcs']
+        self.assertEqual(
+            mcs.config.layers,
+            ['yocto-meta-openeuler/rtos/meta-openeuler-rtos'],
+        )
+
+    def test_legacy_resolve_by_file_stem(self):
+        result = FeatureResolver(
+            self.registry, 'qemu-aarch64'
+        ).resolve(['systemd'])
+        self.assertIn('systemd', [f.full_id for f in result.features])
+
+    def test_legacy_machine_constraint_enforced(self):
+        # mcs supports qemu-aarch64|x86-64|raspberrypi4-64; qemu-arm is not.
+        with self.assertRaises(ResolutionError):
+            FeatureResolver(self.registry, 'qemu-arm').resolve(['mcs'])
+
+    def test_legacy_dict_repos_collected(self):
+        hmi = self.registry.features_by_full_id['hmi']
+        self.assertEqual(hmi.config.repos, ['yocto-meta-qt5'])
 
 
 if __name__ == '__main__':

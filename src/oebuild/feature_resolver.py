@@ -101,7 +101,35 @@ class FeatureRegistry:
     # a demo logic,
     # we need more effective approach to load features
     def _load_features(self) -> None:
-        for category_dir in sorted(self.features_dir.iterdir()):
+        entries = sorted(self.features_dir.iterdir())
+        has_subdirs = any(e.is_dir() for e in entries)
+        flat_yamls = [
+            e
+            for e in entries
+            if e.is_file() and e.suffix in ('.yaml', '.yml')
+        ]
+        # Legacy layout: a flat directory of *.yaml files using the old schema
+        # (type: feature / support: a|b|c / top-level local_conf). Older
+        # yocto-meta-openeuler branches (e.g. openEuler-24.03-LTS) ship this
+        # shape. Normalize each file to the categorized schema and parse it.
+        if not has_subdirs and flat_yamls:
+            for feature_file in flat_yamls:
+                data = oebuild_util.read_yaml(feature_file)
+                if not isinstance(data, dict):
+                    raise FeatureError(
+                        f'{feature_file} must contain at least one YAML mapping'
+                    )
+                normalized = self._normalize_legacy_feature(
+                    data, feature_file
+                )
+                # Use the file stem as a synthetic category so the feature is
+                # addressable as <stem>/<stem> (leaf id equals category root).
+                self._parse_feature_file(
+                    feature_file.stem, normalized, feature_file
+                )
+            return
+        # Categorized layout: features/<category>/*.yaml (current schema).
+        for category_dir in entries:
             if not category_dir.is_dir():
                 continue
             category = category_dir.name.strip()
@@ -118,6 +146,45 @@ class FeatureRegistry:
                         f'{feature_file} must contain at least one YAML mapping'
                     )
                 self._parse_feature_file(category, data, feature_file)
+
+    @staticmethod
+    def _normalize_legacy_feature(
+        data: dict, origin: pathlib.Path
+    ) -> dict:
+        """Convert a legacy flat feature file to the categorized schema.
+
+        Legacy files (type: feature) put local_conf/layers/repos at the top
+        level and express supported machines as a pipe-separated ``support``
+        string. This remaps them onto the current ``id``/``machines``/
+        ``config`` shape so the rest of the pipeline is unchanged. Files that
+        are already in the new schema are returned untouched.
+        """
+        if data.get('type') != 'feature':
+            return data
+        stem = origin.stem
+        normalized: dict = {'id': stem, 'name': stem}
+        support = data.get('support')
+        if support is not None:
+            machines = [
+                m.strip()
+                for m in str(support).split('|')
+                if m.strip()
+            ]
+            if machines:
+                normalized['machines'] = machines
+        # Collapse the legacy top-level fields into a single config block.
+        legacy_config_keys = ('local_conf', 'layers', 'repos')
+        config: dict = {}
+        for key in legacy_config_keys:
+            if key in data:
+                config[key] = data[key]
+        # Carry any other top-level field through as config extras.
+        for key, value in data.items():
+            if key not in ('type', 'support', *legacy_config_keys):
+                config[key] = value
+        if config:
+            normalized['config'] = config
+        return normalized
 
     def _parse_feature_file(
         self,
