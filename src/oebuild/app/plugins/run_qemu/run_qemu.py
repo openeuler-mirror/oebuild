@@ -95,9 +95,9 @@ the container {self.container_id} failed to be destroyed, please run
 
         for index, param in enumerate(unknown):
             if param.startswith('qemuparams'):
-                unknown[index] = 'qemuparams="' + param.split('=')[1] + '"'
+                unknown[index] = 'qemuparams="' + param.split('=', 1)[1] + '"'
             if param.startswith('bootparams'):
-                unknown[index] = 'bootparams="' + param.split('=')[1] + '"'
+                unknown[index] = 'bootparams="' + param.split('=', 1)[1] + '"'
         self.exec_qemu(' '.join(unknown))
 
     def exec_qemu(self, params):
