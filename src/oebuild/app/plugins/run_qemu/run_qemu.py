@@ -86,7 +86,6 @@ the container {self.container_id} failed to be destroyed, please run
         logger.info('Run QEMU......')
 
         docker_image = self.get_docker_image()
-        self._check_qemu_ifup()
         self.deal_env_container(docker_image=docker_image)
         self.bashrc.set_container(
             container=self.client.get_container(container_id=self.container_id)
@@ -137,21 +136,6 @@ fi
 
         # self.bashrc.restore_bashrc()
 
-    def _check_qemu_ifup(
-        self,
-    ):
-        if not os.path.exists('/etc/qemu-ifup'):
-            print("""please create a virtual network interface as follows:
-                  1, open /etc/qemu-ifup in vim or vi
-                  2, add content to qemu-ifup
-                        #!/bin/bash
-                        ifconfig $1 192.168.10.1 up
-                  3, save qemu-ifup and exit
-                  4, run command `chmod a+x /etc/qemu-ifup` with sudo or in root usermod
-now, you can continue run `oebuild runqemu` in compile directory
-                  """)
-            sys.exit(0)
-
     def deal_env_container(self, docker_image):
         """
         This operation realizes the processing of the container,
@@ -163,13 +147,18 @@ now, you can continue run `oebuild runqemu` in compile directory
         """
         volumns = []
         volumns.append('/dev/net/tun:/dev/net/tun')
-        volumns.append('/etc/qemu-ifup:/etc/qemu-ifup')
         volumns.append(self.work_dir + ':' + oebuild_const.CONTAINER_BUILD)
         volumns.append(
             self.configure.source_dir() + ':' + oebuild_const.CONTAINER_SRC
         )
 
-        parameters = oebuild_const.DEFAULT_CONTAINER_PARAMS + ' --privileged'
+        # Run the container without --privileged: in privileged mode the
+        # sudo PAM stack breaks (unix_chkpwd cannot read /etc/shadow and
+        # sudo reports "PAM account management error"), so tap setup fails.
+        # CAP_NET_ADMIN is enough for tap networking. In --network host
+        # mode docker does not allow --sysctl; ip_forward relies on the
+        # host being enabled (docker bridge networks enable it by default).
+        parameters = oebuild_const.DEFAULT_CONTAINER_PARAMS + ' --cap-add NET_ADMIN'
         container: Container = self.client.create_container(
             image=docker_image,
             parameters=parameters,
