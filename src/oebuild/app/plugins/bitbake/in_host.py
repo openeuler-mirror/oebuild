@@ -134,7 +134,6 @@ initialization operations""")
     def _mk_build_sh(self, nativesdk_dir, build_dir):
         # get nativesdk environment path automatic for next step
         sdk_env_path = oebuild_util.get_nativesdk_environment(nativesdk_dir)
-        init_sdk_command = f'. {nativesdk_dir}/{sdk_env_path}'
         # get template dir for initialize yocto build environment
         template_dir = (
             f'{self.configure.source_dir()}/yocto-meta-openeuler/.oebuild'
@@ -146,13 +145,14 @@ initialization operations""")
         )
         ps1_command = 'PS1="\\u\\h:\\W> "'
 
+        str_list = []
+        if sdk_env_path is not None:
+            init_sdk_command = f'. {nativesdk_dir}/{sdk_env_path}'
+            str_list.append(init_sdk_command)
+        str_list.extend([set_template, init_oe_command, ps1_command])
+
         self._append_build_sh(
-            str_list=[
-                init_sdk_command,
-                set_template,
-                init_oe_command,
-                ps1_command,
-            ],
+            str_list=str_list,
             build_dir=build_dir,
         )
 

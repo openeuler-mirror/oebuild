@@ -206,11 +206,14 @@ the container {self.container_id} failed to be destroyed, please run
         content = self._get_bashrc_content(container=container)
         # get nativesdk environment path automatic for next step
         sdk_env_path = oebuild_util.get_nativesdk_environment(container=container)
-        init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
         build_dir_name = os.path.basename(self.work_dir)
         init_oe_command = f'. {oebuild_const.CONTAINER_SRC}/yocto-poky/oe-init-build-env \
             {oebuild_const.CONTAINER_BUILD}/{build_dir_name}'
-        init_command = [init_sdk_command, init_oe_command]
+        init_command = []
+        if sdk_env_path is not None:
+            init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
+            init_command.append(init_sdk_command)
+        init_command.append(init_oe_command)
         new_content = oebuild_util.init_bashrc_content(content, init_command)
         self.update_bashrc(container=container, content=new_content)
 
