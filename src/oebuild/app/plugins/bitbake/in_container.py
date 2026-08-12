@@ -136,6 +136,7 @@ class InContainer(BaseBuild):
             container=container, container_user=oebuild_const.CONTAINER_USER
         )
         self._install_sudo(container=container)
+        self._install_python_deps(container=container)
 
         res = self.client.container_exec_command(
             container=container,
@@ -167,6 +168,39 @@ class InContainer(BaseBuild):
                 '=========================install sudo==============================='
             )
             self._install_software(container=container, software='sudo')
+
+    def _install_python_deps(self, container: Container):
+        for module, package in [('yaml', 'pyyaml'), ('git', 'GitPython')]:
+            resp = self.client.container_exec_command(
+                container=container,
+                user=oebuild_const.CONTAINER_USER,
+                command=f'python3 -c "import {module}"',
+                params={
+                    'work_space': f'/home/{oebuild_const.CONTAINER_USER}',
+                    'stream': False,
+                },
+            )
+            if resp.exit_code != 0:
+                logger.info(
+                    '=========================install %s===============================',
+                    package
+                )
+                self._pip_install(container=container, package=package)
+
+    def _pip_install(self, container: Container, package: str):
+        resp = self.client.container_exec_command(
+            container=container,
+            user='root',
+            command=f'pip3 install {package}',
+            params={
+                'work_space': f'/home/{oebuild_const.CONTAINER_USER}',
+                'stream': True,
+            },
+        )
+        for line in resp.output:
+            logger.info(line.decode().strip('\n'))
+        if resp.exit_code != 0:
+            raise ValueError(f'pip3 install {package} failed with exit code {resp.exit_code}')
 
     def _replace_yum_mirror(self, container: Container):
         """
@@ -220,7 +254,10 @@ sed -i 's/repo.openeuler.org/mirrors.huaweicloud.com\/openeuler/g' /etc/yum.repo
         sdk_env_path = oebuild_util.get_nativesdk_environment(
             container=container
         )
-        init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
+        init_command = [init_proxy_command]
+        if sdk_env_path is not None:
+            init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
+            init_command.append(init_sdk_command)
         # get template dir for initialize yocto build environment
         template_dir = (
             f'{oebuild_const.CONTAINER_SRC}/yocto-meta-openeuler/.oebuild'
@@ -231,12 +268,10 @@ sed -i 's/repo.openeuler.org/mirrors.huaweicloud.com\/openeuler/g' /etc/yum.repo
             f'. {oebuild_const.CONTAINER_SRC}/yocto-poky/oe-init-build-env \
             {oebuild_const.CONTAINER_BUILD}/{build_dir_name}'
         )
-        init_command = [
-            init_proxy_command,
-            init_sdk_command,
+        init_command.extend([
             set_template,
             init_oe_comand,
-        ]
+        ])
         new_content = self.bashrc.init_bashrc_content(content, init_command)
 
         self.bashrc.update_bashrc(content=new_content)

@@ -197,10 +197,11 @@ fi
         sdk_env_path = oebuild_util.get_nativesdk_environment(
             container=container
         )
-        init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
-        content = self.bashrc.add_bashrc(
-            content=content, line=init_sdk_command
-        )
+        if sdk_env_path is not None:
+            init_sdk_command = f'. {oebuild_const.NATIVESDK_DIR}/{sdk_env_path}'
+            content = self.bashrc.add_bashrc(
+                content=content, line=init_sdk_command
+            )
         init_oe_command = (
             f'. {oebuild_const.CONTAINER_SRC}/yocto-poky/oe-init-build-env \
             {oebuild_const.CONTAINER_BUILD}'

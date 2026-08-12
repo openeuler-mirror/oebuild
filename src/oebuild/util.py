@@ -39,13 +39,12 @@ def get_nativesdk_environment(
 ):
     """
     return environment initialization shell, if nativesdk directory is not exists
-    or can not find any initialization shell, raise error
+    or can not find any initialization shell, return None
     """
     if container is None:
         if not os.path.isdir(nativesdk_dir):
-            logger.error('the %s directory is not exists', nativesdk_dir)
-            sys.exit(1)
-        # list items in nativesdk to find environment shell
+            logger.info('the %s directory is not exists, skip nativesdk init', nativesdk_dir)
+            return None
         list_items = os.listdir(nativesdk_dir)
         for item in list_items:
             ret = re.match('^(environment-setup-)', item)
@@ -58,10 +57,8 @@ def get_nativesdk_environment(
             'ls -al', user=oebuild_const.CONTAINER_USER, workdir=nativesdk_dir
         )
         if res.exit_code != 0:
-            logger.error(
-                'can not find any nativesdk environment initialization shell'
-            )
-            sys.exit(res.exit_code)
+            logger.info('nativesdk directory not found in container, skip nativesdk init')
+            return None
         list_items = res.output.decode('utf-8').split('\n')
         for item in list_items:
             item: str = item
@@ -77,8 +74,8 @@ def get_nativesdk_environment(
             if ret is not None and item_split[0].startswith('-'):
                 return item_split[len(item_split) - 1]
 
-    logger.error('can not find any nativesdk environment initialization shell')
-    sys.exit(1)
+    logger.info('can not find any nativesdk environment initialization shell, skip nativesdk init')
+    return None
 
 
 def read_yaml(yaml_path):

@@ -290,9 +290,15 @@ class LocalConf:
                 f'nativesdk directory: {nativesdk_dir} not exist'
             )
 
+        nativesdk_env = oebuild_util.get_nativesdk_environment(nativesdk_dir)
+        if nativesdk_env is None:
+            raise NativesdkNotExist(
+                f'nativesdk environment initialization shell not found in {nativesdk_dir}'
+            )
+
         nativesdk_environment_path = os.path.join(
             nativesdk_dir,
-            oebuild_util.get_nativesdk_environment(nativesdk_dir),
+            nativesdk_env,
         )
 
         with open(nativesdk_environment_path, 'r', encoding='utf-8') as r_f:

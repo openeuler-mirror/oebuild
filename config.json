@@ -1,0 +1,8 @@
+{
+  "atomgit": {
+    "token": "$ATOMGIT_TOKEN",
+    "owner": "openEuler",
+    "repo": "oebuild",
+    "baseUrl": "https://atomgit.com"
+  }
+}
