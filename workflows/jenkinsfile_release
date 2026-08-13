@@ -1,8 +1,3 @@
-def downloadEmbeddedCI(){
-    sh 'rm -rf embedded-ci'
-    sh "git clone ${embeddedRemote} -b ${embeddedBranch} -v embedded-ci --depth=1"
-}
-
 def downloadOebuildRepo(String workspace, String namespace, String repo, String branch){
     sh """
         rm -rf ${workspace}/${repo}
@@ -24,47 +19,43 @@ pipeline {
         PATH = "/home/jenkins/.local/bin:${env.PATH}"
     }
     stages {
-        stage("clone repos"){
+        stage("install deps"){
+            steps{
+                sh 'pip3 install pyyaml GitPython build wheel twine --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple'
+            }
+        }
+        stage("clone oebuild"){
             steps{
                 dir('/home/jenkins/agent'){
                     script{
-                        downloadEmbeddedCI()
-                    }
-                }
-                dir('/home/jenkins/agent/embedded-ci'){
-                    script{
-                        downloadOebuildRepo("/home/jenkins/agent", repoNamespace, repoName, repoBranch)
+                        downloadOebuildRepo("/home/jenkins/agent", "openeuler", "oebuild", "master")
                     }
                 }
             }
         }
         stage("oebuild build"){
             steps {
-                dir('/home/jenkins/agent/embedded-ci'){
+                dir('/home/jenkins/agent/oebuild'){
                     script{
-                        sh """
-                            python3 main.py build \
-                            -c /home/jenkins/agent/$repoName \
-                            -target oebuild_wheel
-                        """
+                        sh 'python3 -m build --wheel --no-isolation'
                     }
                 }
             }
         }
         stage("oebuild release"){
             steps {
-                dir('/home/jenkins/agent/embedded-ci'){
+                dir('/home/jenkins/agent/oebuild'){
                     script{
                         withCredentials([
-                            usernamePassword(credentialsId: "${pypi_token_id}", usernameVariable: 'pypi_username', passwordVariable: 'pypi_token')]){
-                            def whl_path = getWheelFromOebuild("/home/jenkins/agent/$repoName")
-                            sh """
-                                python3 main.py put_to_dst \
-                                -t 2 \
-                                -ld $whl_path \
-                                -pserver $pypi_server_name \
-                                -ptoken $pypi_token
-                            """
+                            usernamePassword(credentialsId: "${oebuild_token_id}", usernameVariable: 'pypi_username', passwordVariable: 'pypi_token')]){
+                            def whl_path = getWheelFromOebuild("/home/jenkins/agent/oebuild")
+                            withEnv(["WHL_PATH=${whl_path}"]){
+                                sh '''
+                                    TWINE_USERNAME=__token__ \
+                                    TWINE_PASSWORD=$pypi_token \
+                                    twine upload --verbose $WHL_PATH
+                                '''
+                            }
                         }
                     }
                 }
