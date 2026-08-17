@@ -194,13 +194,16 @@ class InContainer(BaseBuild):
             command=f'pip3 install {package}',
             params={
                 'work_space': f'/home/{oebuild_const.CONTAINER_USER}',
-                'stream': True,
+                'stream': False,
             },
         )
-        for line in resp.output:
-            logger.info(line.decode().strip('\n'))
+        if resp.output is not None:
+            logger.info(resp.output.decode().strip('\n'))
         if resp.exit_code != 0:
-            raise ValueError(f'pip3 install {package} failed with exit code {resp.exit_code}')
+            raise ValueError(
+                f'pip3 install {package} failed with exit code '
+                f'{resp.exit_code}'
+            )
 
     def _replace_yum_mirror(self, container: Container):
         """

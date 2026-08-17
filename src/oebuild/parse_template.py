@@ -396,10 +396,14 @@ def get_docker_volumns(dir_list):
         )
     if 'sstate_mirrors' in dir_list and dir_list['sstate_mirrors'] is not None:
         volumns.append(
-            dir_list['sstate_mirrors'] + ':' + oebuild_const.SSTATE_MIRRORS
+            dir_list['sstate_mirrors']
+            + ':'
+            + oebuild_const.SSTATE_MIRRORS_MAP
         )
     if 'sstate_dir' in dir_list and dir_list['sstate_dir'] is not None:
-        volumns.append(dir_list['sstate_dir'] + ':' + oebuild_const.SSTATE_DIR)
+        volumns.append(
+            dir_list['sstate_dir'] + ':' + oebuild_const.SSTATE_DIR_MAP
+        )
     if 'cache_src_dir' in dir_list and dir_list['cache_src_dir'] is not None:
         volumns.append(
             dir_list['cache_src_dir'] + ':' + oebuild_const.CACHE_SRC_DIR_MAP

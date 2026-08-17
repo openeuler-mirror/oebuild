@@ -445,7 +445,9 @@ class Generate(OebuildCommand):
             logger.warning('the build directory %s already exists', build_dir)
             while not args.yes:
                 in_res = input(f"""
-    Overwrite {build_dir.name}? This will replace generated assets and delete conf/
+    Overwrite {build_dir.name}? This replaces generated assets and conf/;
+    if conf/ is missing, the ENTIRE build directory will be REMOVED,
+    including downloads/, sstate-cache/ and any other existing contents
     Enter Y=yes, N=no, C=create : """)
                 if in_res not in [
                     'Y',
@@ -478,6 +480,15 @@ class Generate(OebuildCommand):
             if conf_dir.exists():
                 rmtree(conf_dir)
             elif build_dir.exists():
+                # Disclose the historical behaviour: without conf/ the
+                # whole build directory is removed, not just generated
+                # assets. The --yes path never sees the prompt, so log a
+                # warning right before the deletion.
+                logger.warning(
+                    'build directory %s has no conf/, removing the entire '
+                    'directory including any existing contents',
+                    build_dir,
+                )
                 rmtree(build_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         return str(build_dir)
