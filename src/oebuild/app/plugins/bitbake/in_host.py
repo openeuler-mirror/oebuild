@@ -15,7 +15,6 @@ import subprocess
 import pty
 import sys
 
-from oebuild.local_conf import NativesdkNotExist, NativesdkNotValid
 from oebuild.configure import Configure
 from oebuild.parse_param import CompileParam
 from oebuild.m_log import logger
@@ -58,23 +57,11 @@ class InHost(BaseBuild):
         )
 
         local_path = os.path.join(os.getcwd(), 'conf', 'local.conf')
-        try:
-            self.replace_local_conf(
-                compile_param=compile_param,
-                local_path=local_path,
-                src_dir=self.configure.source_dir(),
-            )
-        except NativesdkNotExist as n_e:
-            logger.error(str(n_e))
-            logger.error('Please set valid nativesdk directory')
-            sys.exit(1)
-        except NativesdkNotValid as n_e:
-            logger.error(str(n_e))
-            logger.error("""
-The nativesdk path must be valid, it is recommended
-that you download the nativesdk script and then perform
-initialization operations""")
-            sys.exit(1)
+        self.replace_local_conf(
+            compile_param=compile_param,
+            local_path=local_path,
+            src_dir=self.configure.source_dir(),
+        )
 
         if command is not None and command != '':
             self._append_build_sh(str_list=[command], build_dir=os.getcwd())
