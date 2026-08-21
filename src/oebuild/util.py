@@ -315,15 +315,28 @@ def download_repo_from_manifest(repo_list, src_dir, manifest_path):
 def sync_repo_from_cache(repo_list, src_dir, cache_src_dir):
     """
     sync repos from src cache if need
+
+    For each repo, reuse it from the working src dir if present, otherwise
+    rsync it from the cache dir. When the cache dir does not contain the
+    repo, skip it so download_repo_from_manifest can clone it from the
+    manifest instead of aborting the build.
     """
     for repo_name in repo_list:
         if os.path.exists(f'{src_dir}/{repo_name}'):
+            continue
+        cache_repo_dir = f'{cache_src_dir}/{repo_name}'
+        if not os.path.exists(cache_repo_dir):
+            logger.info(
+                'repo %s not found in cache %s, skip and download later',
+                repo_name,
+                cache_src_dir,
+            )
             continue
         subprocess.run(
             f'mkdir -p {src_dir}/{repo_name}', shell=True, check=True
         )
         subprocess.run(
-            f'rsync -a {cache_src_dir}/{repo_name}/ {src_dir}/{repo_name}/',
+            f'rsync -a {cache_repo_dir}/ {src_dir}/{repo_name}/',
             shell=True,
             check=True,
         )
