@@ -186,15 +186,34 @@ class LocalConf:
         # openeuler source packages and store sstate (openeuler.bbclass
         # sets do_fetch[dirs] = ${OPENEULER_SP_DIR}/openeuler and the
         # template sets SSTATE_DIR = ${OPENEULER_SP_DIR}/sstate-cache).
-        # For host builds, only repoint it to the cache dir when the user
-        # explicitly set cache_src_dir; otherwise leave the local.conf
-        # template default untouched. MANIFEST_DIR/MAPLIST_DIR are handled
-        # by the local.conf.sample template (decoupled from the cache dir).
+        # The template default (/usr1/openeuler/src) is the container src
+        # mount and does not match a host workspace, so for host builds
+        # always repoint OPENEULER_SP_DIR: to cache_src_dir when the user
+        # set a shared cache, otherwise to the workspace src dir.
+        # MANIFEST_DIR/MAPLIST_DIR in the template follow OPENEULER_SP_DIR;
+        # that resolves to the workspace layer when OPENEULER_SP_DIR is the
+        # workspace src, but points into the download cache (no layer repo)
+        # when cache_src_dir is set, so override them to ${TOPDIR}/../../src
+        # only in that case.
         if compile_param.build_in == oebuild_const.BUILD_IN_HOST:
+            sp_dir = (
+                compile_param.cache_src_dir
+                if compile_param.cache_src_dir
+                else src_dir
+            )
+            pre_content += (
+                f'{oebuild_const.OPENEULER_SP_DIR} = "{sp_dir}"\n'
+            )
             if compile_param.cache_src_dir:
                 pre_content += (
-                    f'{oebuild_const.OPENEULER_SP_DIR}'
-                    f' = "{compile_param.cache_src_dir}"\n'
+                    f'MANIFEST_DIR'
+                    f' = "${{TOPDIR}}/../../src/yocto-meta-openeuler'
+                    f'/.oebuild/manifest.yaml"\n'
+                )
+                pre_content += (
+                    f'MAPLIST_DIR'
+                    f' = "${{TOPDIR}}/../../src/yocto-meta-openeuler'
+                    f'/.oebuild/maplist.yaml"\n'
                 )
             if self.check_nativesdk_valid(compile_param.nativesdk_dir):
                 nativesdk_sysroot = get_nativesdk_sysroot(
