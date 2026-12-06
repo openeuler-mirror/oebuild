@@ -360,6 +360,23 @@ def get_docker_image_from_yocto(yocto_dir):
     return None
 
 
+def get_docker_image_from_compile(work_dir):
+    """
+    determine the docker image recorded by the build's compile.yaml
+    """
+    compile_yaml = os.path.join(work_dir, 'compile.yaml')
+    if not os.path.exists(compile_yaml):
+        return None
+
+    try:
+        compile_parse = read_yaml(yaml_path=compile_yaml) or {}
+        docker_param = compile_parse.get('docker_param') or {}
+        image = docker_param.get('image')
+        return str(image).strip() if image else None
+    except Exception:
+        return None
+
+
 def get_sdk_docker_image_from_yocto(yocto_dir):
     """
     determine yocto-meta-openeuler's supported sdk docker image in env.yaml
