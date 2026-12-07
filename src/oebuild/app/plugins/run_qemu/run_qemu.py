@@ -90,7 +90,7 @@ the container {self.container_id} failed to be destroyed, please run
         self.bashrc.set_container(
             container=self.client.get_container(container_id=self.container_id)
         )
-        self.bashrc.set_user('root')
+        self.bashrc.set_user(oebuild_const.CONTAINER_USER)
 
         for index, param in enumerate(unknown):
             if param.startswith('qemuparams'):
@@ -132,7 +132,14 @@ fi
             content=content, line=f'runqemu {params} && exit'
         )
         self.bashrc.update_bashrc(content=content)
-        os.system(f'docker exec -it -u root {container.short_id}  bash')
+        os.system(
+            f'docker exec -it -u root {container.short_id} '
+            f'env HOME=/home/{oebuild_const.CONTAINER_USER} '
+            f'setpriv --reuid={oebuild_const.CONTAINER_USER} '
+            f'--regid={oebuild_const.CONTAINER_USER} --init-groups '
+            f'--inh-caps=+net_admin --ambient-caps=+net_admin '
+            f'--bounding-set=+net_admin -- bash'
+        )
 
         # self.bashrc.restore_bashrc()
 
@@ -181,9 +188,19 @@ fi
 
     def get_docker_image(self):
         """
-        this is function is to get openeuler docker image automatic
+        Return the image recorded by this build's compile.yaml.
+
+        Build-directory commands must use the image the build actually
+        used; there is no global or environment fallback.
         """
-        return oebuild_const.DEFAULT_DOCKER
+        image = oebuild_util.get_docker_image_from_compile(self.work_dir)
+        if image is None:
+            logger.error(
+                'compile.yaml not found or has no docker_param.image; '
+                'run this command in an oebuild build directory'
+            )
+            sys.exit(-1)
+        return image
 
     def init_bash(self, container: Container):
         """

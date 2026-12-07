@@ -82,7 +82,11 @@ the container {self.container_id} failed to be destroyed, please run
             sys.exit(-1)
 
         logger.info("Initializing environment, please wait ...")
-        self.deal_env_container(oebuild_const.DEFAULT_DOCKER)
+        docker_image = oebuild_util.get_docker_image_from_compile(self.work_dir)
+        if docker_image is None:
+            logger.error('compile.yaml does not define docker_param.image')
+            sys.exit(-1)
+        self.deal_env_container(docker_image)
         container: Container = self.client.get_container(self.container_id)
         self._make_and_copy_lib(container=container)
         self.bak_bash(container=container)
