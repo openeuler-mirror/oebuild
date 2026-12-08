@@ -270,42 +270,27 @@ class LocalConf:
         # If EXTERNAL_TOOLCHAIN_GCC exists in the original configuration file, replace
         # EXTERNAL_TOOLCHAIN with EXTERNAL_TOOLCHAIN_GCC.
         if compile_param.toolchain_dir is not None:
-            if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
-                # check if exists TXTERNAL_TOOLCHAIN_GCC, replace it or replace TXTERNAL_TOOLCHAIN
-                if (
-                    len(
-                        re.findall(
-                            f'^({oebuild_const.EXTERNAL_GCC})*', self.content
-                        )
-                    )
-                    > 0
-                ):
-                    toolchain_type = compile_param.toolchain_type.replace(
-                        oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
-                    )
-                    replace_toolchain_str = f'''
-{toolchain_type} = "{oebuild_const.NATIVE_GCC_MAP}"'''
-                else:
-                    replace_toolchain_str = f'''
-{compile_param.toolchain_type} = "{oebuild_const.NATIVE_GCC_MAP}"'''
-            else:
-                if (
-                    len(
-                        re.findall(
-                            f'^({oebuild_const.EXTERNAL_GCC})*', self.content
-                        )
-                    )
-                    > 0
-                ):
-                    toolchain_type = compile_param.toolchain_type.replace(
-                        oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
-                    )
-                    replace_toolchain_str = f'''
-{toolchain_type} = "{compile_param.toolchain_dir}"'''
-                else:
-                    replace_toolchain_str = f'''
-{compile_param.toolchain_type} = "{compile_param.toolchain_dir}"'''
-            pre_content += replace_toolchain_str + '\n'
+            toolchain_path = (
+                oebuild_const.NATIVE_GCC_MAP
+                if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER
+                else compile_param.toolchain_dir
+            )
+            has_external_gcc = (
+                re.search(
+                    rf'^{re.escape(oebuild_const.EXTERNAL_GCC)}',
+                    self.content,
+                    re.MULTILINE,
+                )
+                is not None
+            )
+            toolchain_type = (
+                compile_param.toolchain_type.replace(
+                    oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
+                )
+                if has_external_gcc
+                else compile_param.toolchain_type
+            )
+            pre_content += f'\n{toolchain_type} = "{toolchain_path}"\n'
 
         return pre_content
 
