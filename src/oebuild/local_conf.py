@@ -318,12 +318,21 @@ class LocalConf:
             and local_conf is not None
             and local_conf != ''
         ):
-            # check if exists remark sysmbol, if exists and replace it
+            # check if exists remark symbol, if exists and replace it
             self.content += f'\n{user_content_flag}\n'
             for line in local_conf.split('\n'):
                 if line.startswith('#'):
-                    r_line = line.lstrip('#').strip(' ')
-                    self.content = self.content.replace(r_line, line)
+                    r_line = line.lstrip('#').strip()
+                    if r_line:
+                        lines = self.content.split('\n')
+                        replaced = False
+                        for idx, existing in enumerate(lines):
+                            if existing.strip() == r_line:
+                                lines[idx] = line
+                                replaced = True
+                        if replaced:
+                            self.content = '\n'.join(lines)
+                            continue
                 if line.strip(' ') == 'None':
                     continue
                 self.content += line + '\n'
