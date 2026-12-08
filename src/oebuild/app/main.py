@@ -309,24 +309,21 @@ or
                     'param is error, build in docker need docker_param'
                 )
                 sys.exit(-1)
-            # check src and compile_dir if exists
-            src_volumn_flag = False
-            compile_volumn_flag = False
+            # check src and compile_dir and avoid duplicate mount points
+            existing_targets = set()
             for volumn in self.compile_param.docker_param.volumns:
                 volumn_split = volumn.split(':')
-                if oebuild_const.CONTAINER_SRC == volumn_split[1].strip(' '):
-                    src_volumn_flag = True
-                if (
-                    volumn_split[1]
-                    .strip(' ')
-                    .startswith(oebuild_const.CONTAINER_BUILD)
-                ):
-                    compile_volumn_flag = True
-            if not src_volumn_flag:
+                if len(volumn_split) >= 2:
+                    existing_targets.add(volumn_split[1].strip(' '))
+            if oebuild_const.CONTAINER_SRC not in existing_targets:
                 self.compile_param.docker_param.volumns.append(
                     f'{self.workdir}/src:{oebuild_const.CONTAINER_SRC}'
                 )
-            if not compile_volumn_flag:
+                existing_targets.add(oebuild_const.CONTAINER_SRC)
+            if not any(
+                target.startswith(oebuild_const.CONTAINER_BUILD)
+                for target in existing_targets
+            ):
                 volumn_dir = os.path.join(
                     oebuild_const.CONTAINER_BUILD,
                     os.path.basename(self.build_dir),
@@ -334,17 +331,25 @@ or
                 self.compile_param.docker_param.volumns.append(
                     f'{os.path.abspath(self.build_dir)}:{volumn_dir}'
                 )
-            self.compile_param.docker_param.volumns.extend(
-                get_docker_volumns(
-                    {
-                        'cache_src_dir': self.compile_param.cache_src_dir,
-                        'toolchain_dir': self.compile_param.toolchain_dir,
-                        'llvm_toolchain_dir': self.compile_param.llvm_toolchain_dir,
-                        'sstate_mirrors': self.compile_param.sstate_mirrors,
-                        'sstate_dir': self.compile_param.sstate_dir,
-                    }
+                existing_targets.add(volumn_dir)
+            for volumn in get_docker_volumns(
+                {
+                    'cache_src_dir': self.compile_param.cache_src_dir,
+                    'toolchain_dir': self.compile_param.toolchain_dir,
+                    'llvm_toolchain_dir': self.compile_param.llvm_toolchain_dir,
+                    'sstate_mirrors': self.compile_param.sstate_mirrors,
+                    'sstate_dir': self.compile_param.sstate_dir,
+                }
+            ):
+                volumn_split = volumn.split(':')
+                target = (
+                    volumn_split[1].strip(' ') if len(volumn_split) >= 2 else ''
                 )
-            )
+                if target and target in existing_targets:
+                    continue
+                self.compile_param.docker_param.volumns.append(volumn)
+                if target:
+                    existing_targets.add(target)
         compile_param_dict = ParseCompileParam().parse_to_dict(
             compile_param=self.compile_param
         )
