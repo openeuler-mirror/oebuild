@@ -85,7 +85,8 @@ class InContainer(BaseBuild):
             self.init_bitbake(container=container)
         except ValueError as v_e:
             logger.error(str(v_e))
-            return
+            self.bashrc.restore_bashrc()
+            sys.exit(1)
 
         # add bblayers, this action must before replace local_conf
         bblayers_dir = os.path.join(os.getcwd(), 'conf', 'bblayers.conf')
@@ -103,29 +104,35 @@ class InContainer(BaseBuild):
         )
 
         # add auto execute command for example: bitbake busybox
-        if command is not None and command != '':
-            content = self.bashrc.get_bashrc_content()
-            new_content = self.bashrc.add_bashrc(content=content, line=command)
-            self.bashrc.update_bashrc(content=new_content)
-            exit_code = self._run_streamed_command(
-                container=container,
-                command='bash .bashrc',
-                user=oebuild_const.CONTAINER_USER,
-                work_space=f'/home/{oebuild_const.CONTAINER_USER}',
-            )
-            if exit_code != 0:
-                sys.exit(exit_code)
-        else:
-            content = self.bashrc.get_bashrc_content()
-            for b_s in oebuild_const.BASH_BANNER.split('\n'):
-                b_s = f'echo {b_s}'
-                content = self.bashrc.add_bashrc(content=content, line=b_s)
-            self.bashrc.update_bashrc(content=content)
-            os.system(
-                f'docker exec -it -u {oebuild_const.CONTAINER_USER} {container.short_id} bash'
-            )
+        exit_code = 0
+        try:
+            if command is not None and command != '':
+                content = self.bashrc.get_bashrc_content()
+                new_content = self.bashrc.add_bashrc(
+                    content=content, line=command
+                )
+                self.bashrc.update_bashrc(content=new_content)
+                exit_code = self._run_streamed_command(
+                    container=container,
+                    command='bash .bashrc',
+                    user=oebuild_const.CONTAINER_USER,
+                    work_space=f'/home/{oebuild_const.CONTAINER_USER}',
+                )
+            else:
+                content = self.bashrc.get_bashrc_content()
+                for b_s in oebuild_const.BASH_BANNER.split('\n'):
+                    b_s = f'echo {b_s}'
+                    content = self.bashrc.add_bashrc(content=content, line=b_s)
+                self.bashrc.update_bashrc(content=content)
+                os.system(
+                    f'docker exec -it -u {oebuild_const.CONTAINER_USER} '
+                    f'{container.short_id} bash'
+                )
+        finally:
+            self.bashrc.restore_bashrc()
 
-        self.bashrc.restore_bashrc()
+        if exit_code != 0:
+            sys.exit(exit_code)
 
     def _run_streamed_command(
         self, container: Container, command: str, user: str, work_space: str
