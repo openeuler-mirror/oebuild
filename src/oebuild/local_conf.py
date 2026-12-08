@@ -156,15 +156,15 @@ class LocalConf:
     def _deal_sstate_mirrors(self, compile_param: CompileParam):
         # replace sstate_cache
         if compile_param.sstate_mirrors is not None:
-            if os.path.islink(compile_param.sstate_mirrors):
-                new_str = f'file://.* {compile_param.sstate_mirrors}/PATH;downloadfilename=PATH'
+            mirror = compile_param.sstate_mirrors.rstrip('/')
+            if oebuild_util.is_remote_url(mirror):
+                new_str = f'file://.* {mirror}/PATH;downloadfilename=PATH'
+            elif compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
+                new_str = (
+                    f'file://.* file://{oebuild_const.SSTATE_MIRRORS_MAP}/PATH'
+                )
             else:
-                if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
-                    new_str = f'file://.* file://{oebuild_const.SSTATE_MIRRORS_MAP}/PATH'
-                else:
-                    new_str = (
-                        f'file://.* file://{compile_param.sstate_mirrors}/PATH'
-                    )
+                new_str = f'file://.* file://{mirror}/PATH'
             return f'{oebuild_const.SSTATE_MIRRORS} = "{new_str}"'
         return ''
 

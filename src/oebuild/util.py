@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from urllib.parse import urlparse
 
 from docker.errors import DockerException
 from docker.models.containers import Container
@@ -110,6 +111,19 @@ def write_yaml(yaml_path, data):
     with open(yaml_path, 'w', encoding='utf-8') as w_f:
         yaml = YAML()
         yaml.dump(data, w_f)
+
+
+def is_remote_url(path: str) -> bool:
+    """
+    Return True when path is an HTTP, HTTPS, or FTP URL rather than a local
+    filesystem path.
+    """
+    if not isinstance(path, str):
+        return False
+    parsed = urlparse(path.strip())
+    return parsed.scheme.lower() in ('http', 'https', 'ftp') and bool(
+        parsed.netloc
+    )
 
 
 def get_git_repo_name(remote_url: str):

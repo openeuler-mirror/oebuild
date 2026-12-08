@@ -394,7 +394,11 @@ def get_docker_volumns(dir_list):
             + ':'
             + oebuild_const.NATIVE_LLVM_MAP
         )
-    if 'sstate_mirrors' in dir_list and dir_list['sstate_mirrors'] is not None:
+    if (
+        'sstate_mirrors' in dir_list
+        and dir_list['sstate_mirrors'] is not None
+        and not oebuild_util.is_remote_url(dir_list['sstate_mirrors'])
+    ):
         volumns.append(
             dir_list['sstate_mirrors']
             + ':'
