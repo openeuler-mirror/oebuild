@@ -316,13 +316,13 @@ class DockerProxy:
 
         # judge host uid and gid are same with container uid and gid
         # if not same and change container uid and gid equal to host's uid and gid
-        if os.getuid() != cuid:
+        if os.getuid() != int(cuid):
             self.change_container_uid(
                 container=container,
                 uid=os.getuid(),
                 container_user=container_user,
             )
-        if os.getgid() != cgid:
+        if os.getgid() != int(cgid):
             self.change_container_gid(
                 container=container,
                 gid=os.getgid(),
