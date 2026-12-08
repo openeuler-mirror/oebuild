@@ -168,6 +168,18 @@ class LocalConf:
             return f'{oebuild_const.SSTATE_MIRRORS} = "{new_str}"'
         return ''
 
+    def _deal_sstate_dir(self, compile_param: CompileParam):
+        if compile_param.sstate_dir is not None:
+            if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
+                return (
+                    f'{oebuild_const.SSTATE_DIR} = '
+                    f'"{oebuild_const.SSTATE_DIR_MAP}"\n'
+                )
+            return (
+                f'{oebuild_const.SSTATE_DIR} = "{compile_param.sstate_dir}"\n'
+            )
+        return ''
+
     def _deal_other_local_param(self, compile_param: CompileParam, src_dir):
         pre_content = ''
         # add MACHINE
@@ -239,10 +251,7 @@ class LocalConf:
                 )
 
         # replace sstate_dir
-        if compile_param.sstate_dir is not None:
-            pre_content += (
-                f'{oebuild_const.SSTATE_DIR} = "{compile_param.sstate_dir}"\n'
-            )
+        pre_content += self._deal_sstate_dir(compile_param)
 
         # replace tmpdir
         if compile_param.tmp_dir is not None:
