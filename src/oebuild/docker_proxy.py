@@ -273,7 +273,7 @@ class DockerProxy:
             run_command = f'{run_command} -v {volume}'
         run_command = f'{run_command} {image} {command}'
         res = subprocess.run(
-            run_command, shell=True, capture_output=True, check=True, text=True
+            run_command, shell=True, capture_output=True, check=False, text=True
         )
         if res.returncode != 0:
             logger.error(res.stderr.strip())
