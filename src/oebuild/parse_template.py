@@ -241,8 +241,14 @@ class ParseTemplate:
             layers.extend(self.platform_template.layers)
 
         if self.platform_template.local_conf is not None:
+            sep = (
+                ''
+                if not local_conf
+                or self.platform_template.local_conf.endswith('\n')
+                else '\n'
+            )
             local_conf = LiteralScalarString(
-                self.platform_template.local_conf + local_conf
+                self.platform_template.local_conf + sep + local_conf
             )
 
         for feature in self.feature_template:
