@@ -13,6 +13,8 @@ See the Mulan PSL v2 for more details.
 import os
 import pathlib
 import pwd
+import re
+import shlex
 import sys
 from collections import OrderedDict
 from shutil import rmtree
@@ -412,9 +414,12 @@ or
             )
             return
         for bitbake_cmd in self.compile_param.bitbake_cmds:
-            bitbake_cmd: str = bitbake_cmd.strip(' ')
-            argv = ['bitbake', bitbake_cmd.lstrip('bitbake')]
-            self.app.run(argv or sys.argv[1:])
+            bitbake_cmd = bitbake_cmd.strip()
+            cmd_args = re.sub(r'^bitbake(?:\s+|$)', '', bitbake_cmd).strip()
+            argv = ['bitbake']
+            if cmd_args:
+                argv.extend(shlex.split(cmd_args))
+            self.app.run(argv)
         logger.info(
             """
 ======================================================================
