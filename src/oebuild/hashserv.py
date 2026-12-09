@@ -35,7 +35,18 @@ def socket_path(src_dir: str) -> str:
     return os.path.join(src_dir, HASHSERVE_SOCK)
 
 
-def _socket_alive(path: str) -> bool:
+def _restrict_socket(sock: str):
+    # The server has no authentication: any client able to connect can
+    # report equivalence mappings, so keep the socket owner-only.
+    # check_change_ugid aligns the container user's uid/gid with the
+    # host user, and root containers bypass permissions anyway.
+    try:
+        os.chmod(sock, 0o600)
+    except OSError:
+        pass
+
+
+def socket_alive(path: str) -> bool:
     if not os.path.exists(path):
         return False
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -62,18 +73,15 @@ def ensure_hashserv(src_dir: str) -> bool:
         return False
 
     sock = socket_path(src_dir)
-    if _socket_alive(sock):
-        # the container user may differ from the host user; connecting
-        # to a unix socket needs write permission on it
-        try:
-            os.chmod(sock, 0o666)
-        except OSError:
-            pass
+    if socket_alive(sock):
+        _restrict_socket(sock)
         return True
 
     # a leftover socket file from a dead server would make bind fail
-    if os.path.exists(sock):
+    try:
         os.remove(sock)
+    except FileNotFoundError:
+        pass
 
     dbfile = os.path.join(src_dir, HASHSERVE_DB)
     logfile = os.path.join(src_dir, HASHSERVE_LOG)
@@ -90,14 +98,14 @@ def ensure_hashserv(src_dir: str) -> bool:
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            # create the socket owner-only from the first instant;
+            # _restrict_socket then pins it to 0600
+            umask=0o077,
         )
 
     for _ in range(50):
-        if _socket_alive(sock):
-            try:
-                os.chmod(sock, 0o666)
-            except OSError:
-                pass
+        if socket_alive(sock):
+            _restrict_socket(sock)
             logger.info('hash equivalence server started: %s', sock)
             return True
         time.sleep(0.1)

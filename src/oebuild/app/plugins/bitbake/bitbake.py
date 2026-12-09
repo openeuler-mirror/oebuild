@@ -137,7 +137,12 @@ class Bitbake(OebuildCommand):
 
         # docker builds connect to a host-side hash equivalence server
         # through the src mount; host builds (CI) manage their own
-        oebuild_hashserv.ensure_hashserv(self.configure.source_dir())
+        try:
+            oebuild_hashserv.ensure_hashserv(self.configure.source_dir())
+        except OSError as h_e:
+            logger.warning(
+                'hash equivalence server setup failed: %s', str(h_e)
+            )
 
         try:
             oebuild_util.check_docker()
