@@ -16,6 +16,8 @@ import re
 import oebuild.util as oebuild_util
 from oebuild.m_log import logger
 import oebuild.const as oebuild_const
+import oebuild.hashserv as oebuild_hashserv
+from oebuild.configure import Configure
 from oebuild.struct import CompileParam
 
 
@@ -236,6 +238,18 @@ class LocalConf:
                 logger.info(
                     'nativesdk not available,'
                     ' skip nativesdk sysroot substitution'
+                )
+
+        # docker builds use the host-side hash equivalence server started
+        # by the bitbake command; the socket is reachable through the src
+        # mount. Without a running server keep the distro default (auto).
+        if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
+            host_sock = oebuild_hashserv.socket_path(Configure.source_dir())
+            if oebuild_hashserv._socket_alive(host_sock):
+                pre_content += (
+                    f'{oebuild_const.BB_HASHSERVE} = '
+                    f'"unix://{oebuild_const.CONTAINER_SRC}/'
+                    f'{oebuild_hashserv.HASHSERVE_SOCK}"\n'
                 )
 
         # replace sstate_dir

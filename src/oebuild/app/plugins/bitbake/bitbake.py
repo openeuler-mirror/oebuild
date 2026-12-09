@@ -23,6 +23,7 @@ from oebuild.struct import CompileParam
 from oebuild.parse_param import ParseCompileParam
 from oebuild.parse_env import ParseEnv
 import oebuild.util as oebuild_util
+import oebuild.hashserv as oebuild_hashserv
 from oebuild.app.plugins.bitbake.in_container import InContainer
 from oebuild.app.plugins.bitbake.in_host import InHost
 from oebuild.m_log import logger, set_log_to_file
@@ -133,6 +134,10 @@ class Bitbake(OebuildCommand):
             # note: Use return instead of sys.exit because the command should exit the
             # function rather than terminating the entire process when it is done executing.
             return
+
+        # docker builds connect to a host-side hash equivalence server
+        # through the src mount; host builds (CI) manage their own
+        oebuild_hashserv.ensure_hashserv(self.configure.source_dir())
 
         try:
             oebuild_util.check_docker()
