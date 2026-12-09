@@ -16,8 +16,6 @@ import re
 import oebuild.util as oebuild_util
 from oebuild.m_log import logger
 import oebuild.const as oebuild_const
-import oebuild.hashserv as oebuild_hashserv
-from oebuild.configure import Configure
 from oebuild.struct import CompileParam
 
 
@@ -129,41 +127,6 @@ class LocalConf:
 
         compile_param.local_conf = f'{pre_content}\n{compile_param.local_conf}'
         self._add_content_to_local_conf(local_conf=compile_param.local_conf)
-        self._refresh_hashserv(compile_param)
-
-    def _refresh_hashserv(self, compile_param: CompileParam):
-        """
-        Manage the BB_HASHSERVE line on every update, independently of
-        the one-shot user-content append: existing build directories
-        must pick it up, a dead server must not leave a stale socket
-        pointer, and an explicit user assignment always wins.
-        """
-        managed = (
-            f'{oebuild_const.BB_HASHSERVE} = '
-            f'"unix://{oebuild_const.CONTAINER_SRC}/'
-            f'{oebuild_hashserv.HASHSERVE_SOCK}"'
-        )
-        kept = []
-        user_override = False
-        for line in self.content.split('\n'):
-            if line.strip() == managed:
-                continue
-            if re.match(r'^\s*BB_HASHSERVE\s*[:?+]*=', line):
-                user_override = True
-            kept.append(line)
-        self.content = '\n'.join(kept)
-
-        if (
-            compile_param.build_in == oebuild_const.BUILD_IN_DOCKER
-            and not user_override
-            and oebuild_hashserv.socket_alive(
-                oebuild_hashserv.socket_path(Configure.source_dir())
-            )
-        ):
-            self.content += managed + '\n'
-
-        with open(self.local_path, 'w', encoding='utf-8') as r_f:
-            r_f.write(self.content)
 
     def _deal_llvm_toolchain_dir(self, compile_param: CompileParam):
         # replace llvm toolchain
