@@ -24,6 +24,7 @@ from oebuild.app.plugins.bitbake.base_build import BaseBuild
 from oebuild.bashrc import Bashrc
 import oebuild.util as oebuild_util
 import oebuild.const as oebuild_const
+import oebuild.hashserv as oebuild_hashserv
 
 
 class InContainer(BaseBuild):
@@ -42,6 +43,15 @@ class InContainer(BaseBuild):
         execute bitbake command
         """
         logger.info('Bitbake starting ...')
+
+        # shared hash equivalence server for the workspace; the distro
+        # config chains the per-build auto server to it when reachable
+        try:
+            oebuild_hashserv.ensure_hashserv(self.configure.source_dir())
+        except OSError as h_e:
+            logger.warning(
+                'hash equivalence server setup failed: %s', str(h_e)
+            )
 
         # check docker image if exists
         docker_proxy = DockerProxy()
