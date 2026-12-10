@@ -308,9 +308,9 @@ the container {self.container_id} failed to be destroyed, please run
 
         # judge host uid and gid are same with container uid and gid
         # if not same and change container uid and gid equal to host's uid and gid
-        if os.getuid() != cuid:
+        if os.getuid() != int(cuid):
             self._change_container_uid(container=container, uid=os.getuid())
-        if os.getgid() != cgid:
+        if os.getgid() != int(cgid):
             self._change_container_gid(container=container, gid=os.getgid())
 
     def _change_container_uid(self, container: Container, uid: int):

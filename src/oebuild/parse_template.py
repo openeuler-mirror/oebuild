@@ -241,8 +241,14 @@ class ParseTemplate:
             layers.extend(self.platform_template.layers)
 
         if self.platform_template.local_conf is not None:
+            sep = (
+                ''
+                if not local_conf
+                or self.platform_template.local_conf.endswith('\n')
+                else '\n'
+            )
             local_conf = LiteralScalarString(
-                self.platform_template.local_conf + local_conf
+                self.platform_template.local_conf + sep + local_conf
             )
 
         for feature in self.feature_template:
@@ -394,7 +400,11 @@ def get_docker_volumns(dir_list):
             + ':'
             + oebuild_const.NATIVE_LLVM_MAP
         )
-    if 'sstate_mirrors' in dir_list and dir_list['sstate_mirrors'] is not None:
+    if (
+        'sstate_mirrors' in dir_list
+        and dir_list['sstate_mirrors'] is not None
+        and not oebuild_util.is_remote_url(dir_list['sstate_mirrors'])
+    ):
         volumns.append(
             dir_list['sstate_mirrors']
             + ':'

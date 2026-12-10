@@ -15,6 +15,7 @@ from io import BytesIO
 import tarfile
 import subprocess
 import sys
+import time
 from typing import List
 import re
 
@@ -221,6 +222,46 @@ class DockerProxy:
 
         return res
 
+    def container_exec_stream(
+        self, container: Container, command, user: str = '', params=None
+    ):
+        """
+        Run a command in a container with streaming output and return
+        (stream, get_exit_code) so callers can stream output live and still
+        retrieve the real process exit code via exec_inspect.
+        """
+        if params is None:
+            params = {}
+        workdir = params.get('work_space')
+        demux = params.get('demux', False)
+        exec_info = self._docker.api.exec_create(
+            container.id,
+            cmd=command,
+            stdout=True,
+            stderr=True,
+            user=user,
+            workdir=workdir,
+        )
+        exec_id = exec_info['Id']
+        stream = self._docker.api.exec_start(
+            exec_id,
+            stream=True,
+            demux=demux,
+        )
+
+        def get_exit_code():
+            info = {}
+            for _ in range(20):
+                info = self._docker.api.exec_inspect(exec_id)
+                if info.get('ExitCode') is not None:
+                    return info['ExitCode']
+                if not info.get('Running', False):
+                    break
+                time.sleep(0.05)
+            return info.get('ExitCode')
+
+        return stream, get_exit_code
+
     def create_container(
         self, image: str, parameters: str, volumes: List, command: str
     ) -> Container:
@@ -232,7 +273,7 @@ class DockerProxy:
             run_command = f'{run_command} -v {volume}'
         run_command = f'{run_command} {image} {command}'
         res = subprocess.run(
-            run_command, shell=True, capture_output=True, check=True, text=True
+            run_command, shell=True, capture_output=True, check=False, text=True
         )
         if res.returncode != 0:
             logger.error(res.stderr.strip())
@@ -275,13 +316,13 @@ class DockerProxy:
 
         # judge host uid and gid are same with container uid and gid
         # if not same and change container uid and gid equal to host's uid and gid
-        if os.getuid() != cuid:
+        if os.getuid() != int(cuid):
             self.change_container_uid(
                 container=container,
                 uid=os.getuid(),
                 container_user=container_user,
             )
-        if os.getgid() != cgid:
+        if os.getgid() != int(cgid):
             self.change_container_gid(
                 container=container,
                 gid=os.getgid(),

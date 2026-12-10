@@ -192,6 +192,8 @@ class ParseCompileParam:
             compile_obj['nativesdk_dir'] = compile_param.nativesdk_dir
         if compile_param.sstate_mirrors is not None:
             compile_obj['sstate_mirrors'] = compile_param.sstate_mirrors
+        if compile_param.sstate_dir is not None:
+            compile_obj['sstate_dir'] = compile_param.sstate_dir
         if compile_param.tmp_dir is not None:
             compile_obj['tmp_dir'] = compile_param.tmp_dir
         if compile_param.repos is not None:

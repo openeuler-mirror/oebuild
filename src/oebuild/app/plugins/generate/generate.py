@@ -669,6 +669,28 @@ oebuild toolchain
 """
         logger.info(format_dir)
 
+    @staticmethod
+    def _run_auto_build(command, cwd):
+        """
+        Execute an auto-build subcommand with merged output streaming and
+        exit non-zero if the build fails.
+        """
+        with subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            cwd=cwd,
+            encoding='utf-8',
+            errors='replace',
+            text=True,
+        ) as s_p:
+            if s_p.stdout is not None:
+                for line in s_p.stdout:
+                    logger.info(line.rstrip('\n'))
+            returncode = s_p.wait()
+        if returncode != 0:
+            sys.exit(returncode)
+
     def build_nativesdk(self, build_in, build_dir, auto_build):
         """
         Build nativesdk (SDK buildtools).
@@ -714,11 +736,9 @@ oebuild toolchain
             info['local_conf'] = LiteralScalarString(local_conf)
         oebuild_util.write_yaml(compile_yaml_path, info)
         if auto_build:
-            os.chdir(compile_dir)
-            subprocess.run(
-                'oebuild bitbake buildtools-extended-tarball',
-                shell=True,
-                check=False,
+            self._run_auto_build(
+                ['oebuild', 'bitbake', 'buildtools-extended-tarball'],
+                cwd=compile_dir,
             )
 
     def build_gcc(self, build_dir, gcc_name_list, auto_build):
@@ -767,31 +787,10 @@ oebuild toolchain
             },
         )
         if auto_build:
-            with subprocess.Popen(
-                'oebuild toolchain auto',
-                shell=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+            self._run_auto_build(
+                ['oebuild', 'toolchain', 'auto'],
                 cwd=build_dir,
-                encoding='utf-8',
-                text=True,
-            ) as s_p:
-                if s_p.returncode is not None and s_p.returncode != 0:
-                    err_msg = ''
-                    if s_p.stderr is not None:
-                        for line in s_p.stderr:
-                            err_msg += line
-                        raise ValueError(err_msg)
-                res = None
-                while res is None:
-                    res = s_p.poll()
-                    if s_p.stdout is not None:
-                        for line in s_p.stdout:
-                            logger.info(line.strip('\n'))
-                    if s_p.stderr is not None:
-                        for line in s_p.stderr:
-                            logger.error(line.strip('\n'))
-                sys.exit(res)
+            )
 
     def build_llvm(self, build_dir, llvm_lib, auto_build):
         """
@@ -833,31 +832,10 @@ oebuild toolchain
             },
         )
         if auto_build:
-            with subprocess.Popen(
-                'oebuild toolchain auto',
-                shell=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+            self._run_auto_build(
+                ['oebuild', 'toolchain', 'auto'],
                 cwd=build_dir,
-                encoding='utf-8',
-                text=True,
-            ) as s_p:
-                if s_p.returncode is not None and s_p.returncode != 0:
-                    err_msg = ''
-                    if s_p.stderr is not None:
-                        for line in s_p.stderr:
-                            err_msg += line
-                        raise ValueError(err_msg)
-                res = None
-                while res is None:
-                    res = s_p.poll()
-                    if s_p.stdout is not None:
-                        for line in s_p.stdout:
-                            logger.info(line.strip('\n'))
-                    if s_p.stderr is not None:
-                        for line in s_p.stderr:
-                            logger.error(line.strip('\n'))
-                sys.exit(res)
+            )
 
     def check_support_oebuild(self, yocto_dir):
         return pathlib.Path(yocto_dir, '.oebuild').exists()

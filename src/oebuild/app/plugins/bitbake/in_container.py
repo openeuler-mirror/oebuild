@@ -10,10 +10,11 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details.
 """
 
+import codecs
 import os
 import sys
 
-from docker.models.containers import Container, ExecResult
+from docker.models.containers import Container
 
 from oebuild.parse_env import ParseEnv
 from oebuild.docker_proxy import DockerProxy
@@ -84,7 +85,8 @@ class InContainer(BaseBuild):
             self.init_bitbake(container=container)
         except ValueError as v_e:
             logger.error(str(v_e))
-            return
+            self.bashrc.restore_bashrc()
+            sys.exit(1)
 
         # add bblayers, this action must before replace local_conf
         bblayers_dir = os.path.join(os.getcwd(), 'conf', 'bblayers.conf')
@@ -102,39 +104,82 @@ class InContainer(BaseBuild):
         )
 
         # add auto execute command for example: bitbake busybox
-        if command is not None and command != '':
-            content = self.bashrc.get_bashrc_content()
-            new_content = self.bashrc.add_bashrc(content=content, line=command)
-            self.bashrc.update_bashrc(content=new_content)
-            res: ExecResult = self.client.container_exec_command(
-                container=container,
-                command='bash .bashrc',
-                user=oebuild_const.CONTAINER_USER,
-                params={
-                    'work_space': f'/home/{oebuild_const.CONTAINER_USER}',
-                    'demux': True,
-                },
-            )
-            exit_code = 0
-            for line in res.output:
-                if line[1] is not None:
-                    logger.error(line[1].decode().strip('\n'))
-                    exit_code = 1
-                else:
-                    logger.info(line[0].decode().strip('\n'))
-            if exit_code != 0:
-                sys.exit(exit_code)
-        else:
-            content = self.bashrc.get_bashrc_content()
-            for b_s in oebuild_const.BASH_BANNER.split('\n'):
-                b_s = f'echo {b_s}'
-                content = self.bashrc.add_bashrc(content=content, line=b_s)
-            self.bashrc.update_bashrc(content=content)
-            os.system(
-                f'docker exec -it -u {oebuild_const.CONTAINER_USER} {container.short_id} bash'
-            )
+        exit_code = 0
+        try:
+            if command is not None and command != '':
+                content = self.bashrc.get_bashrc_content()
+                new_content = self.bashrc.add_bashrc(
+                    content=content, line=command
+                )
+                self.bashrc.update_bashrc(content=new_content)
+                exit_code = self._run_streamed_command(
+                    container=container,
+                    command='bash .bashrc',
+                    user=oebuild_const.CONTAINER_USER,
+                    work_space=f'/home/{oebuild_const.CONTAINER_USER}',
+                )
+            else:
+                content = self.bashrc.get_bashrc_content()
+                for b_s in oebuild_const.BASH_BANNER.split('\n'):
+                    b_s = f'echo {b_s}'
+                    content = self.bashrc.add_bashrc(content=content, line=b_s)
+                self.bashrc.update_bashrc(content=content)
+                os.system(
+                    f'docker exec -it -u {oebuild_const.CONTAINER_USER} '
+                    f'{container.short_id} bash'
+                )
+        finally:
+            self.bashrc.restore_bashrc()
 
-        self.bashrc.restore_bashrc()
+        if exit_code != 0:
+            sys.exit(exit_code)
+
+    def _run_streamed_command(
+        self, container: Container, command: str, user: str, work_space: str
+    ) -> int:
+        """
+        Execute a container command with live demuxed output and return its
+        real exit code.
+        """
+        stream, get_exit_code = self.client.container_exec_stream(
+            container=container,
+            command=command,
+            user=user,
+            params={'work_space': work_space, 'demux': True},
+        )
+        stdout_dec = codecs.getincrementaldecoder('utf-8')(errors='replace')
+        stderr_dec = codecs.getincrementaldecoder('utf-8')(errors='replace')
+        stdout_buf = ''
+        stderr_buf = ''
+
+        for out_chunk, err_chunk in stream:
+            if out_chunk is not None:
+                stdout_buf += stdout_dec.decode(out_chunk, final=False)
+                stdout_buf = self._flush_log_lines(stdout_buf, logger.info)
+            if err_chunk is not None:
+                stderr_buf += stderr_dec.decode(err_chunk, final=False)
+                stderr_buf = self._flush_log_lines(stderr_buf, logger.error)
+
+        stdout_buf += stdout_dec.decode(b'', final=True)
+        stderr_buf += stderr_dec.decode(b'', final=True)
+        if stdout_buf:
+            logger.info(stdout_buf.rstrip('\n'))
+        if stderr_buf:
+            logger.error(stderr_buf.rstrip('\n'))
+
+        exit_code = get_exit_code()
+        return 1 if exit_code is None else exit_code
+
+    @staticmethod
+    def _flush_log_lines(buffer: str, log_fn) -> str:
+        """
+        Log all complete newline-terminated lines in buffer and return the
+        trailing partial fragment.
+        """
+        while '\n' in buffer:
+            line, buffer = buffer.split('\n', 1)
+            log_fn(line)
+        return buffer
 
     def init_bitbake(self, container: Container):
         """

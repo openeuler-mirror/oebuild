@@ -156,16 +156,28 @@ class LocalConf:
     def _deal_sstate_mirrors(self, compile_param: CompileParam):
         # replace sstate_cache
         if compile_param.sstate_mirrors is not None:
-            if os.path.islink(compile_param.sstate_mirrors):
-                new_str = f'file://.* {compile_param.sstate_mirrors}/PATH;downloadfilename=PATH'
+            mirror = compile_param.sstate_mirrors.rstrip('/')
+            if oebuild_util.is_remote_url(mirror):
+                new_str = f'file://.* {mirror}/PATH;downloadfilename=PATH'
+            elif compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
+                new_str = (
+                    f'file://.* file://{oebuild_const.SSTATE_MIRRORS_MAP}/PATH'
+                )
             else:
-                if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
-                    new_str = f'file://.* file://{oebuild_const.SSTATE_MIRRORS_MAP}/PATH'
-                else:
-                    new_str = (
-                        f'file://.* file://{compile_param.sstate_mirrors}/PATH'
-                    )
+                new_str = f'file://.* file://{mirror}/PATH'
             return f'{oebuild_const.SSTATE_MIRRORS} = "{new_str}"'
+        return ''
+
+    def _deal_sstate_dir(self, compile_param: CompileParam):
+        if compile_param.sstate_dir is not None:
+            if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
+                return (
+                    f'{oebuild_const.SSTATE_DIR} = '
+                    f'"{oebuild_const.SSTATE_DIR_MAP}"\n'
+                )
+            return (
+                f'{oebuild_const.SSTATE_DIR} = "{compile_param.sstate_dir}"\n'
+            )
         return ''
 
     def _deal_other_local_param(self, compile_param: CompileParam, src_dir):
@@ -239,10 +251,7 @@ class LocalConf:
                 )
 
         # replace sstate_dir
-        if compile_param.sstate_dir is not None:
-            pre_content += (
-                f'{oebuild_const.SSTATE_DIR} = "{compile_param.sstate_dir}"\n'
-            )
+        pre_content += self._deal_sstate_dir(compile_param)
 
         # replace tmpdir
         if compile_param.tmp_dir is not None:
@@ -261,42 +270,27 @@ class LocalConf:
         # If EXTERNAL_TOOLCHAIN_GCC exists in the original configuration file, replace
         # EXTERNAL_TOOLCHAIN with EXTERNAL_TOOLCHAIN_GCC.
         if compile_param.toolchain_dir is not None:
-            if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER:
-                # check if exists TXTERNAL_TOOLCHAIN_GCC, replace it or replace TXTERNAL_TOOLCHAIN
-                if (
-                    len(
-                        re.findall(
-                            f'^({oebuild_const.EXTERNAL_GCC})*', self.content
-                        )
-                    )
-                    > 0
-                ):
-                    toolchain_type = compile_param.toolchain_type.replace(
-                        oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
-                    )
-                    replace_toolchain_str = f'''
-{toolchain_type} = "{oebuild_const.NATIVE_GCC_MAP}"'''
-                else:
-                    replace_toolchain_str = f'''
-{compile_param.toolchain_type} = "{oebuild_const.NATIVE_GCC_MAP}"'''
-            else:
-                if (
-                    len(
-                        re.findall(
-                            f'^({oebuild_const.EXTERNAL_GCC})*', self.content
-                        )
-                    )
-                    > 0
-                ):
-                    toolchain_type = compile_param.toolchain_type.replace(
-                        oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
-                    )
-                    replace_toolchain_str = f'''
-{toolchain_type} = "{compile_param.toolchain_dir}"'''
-                else:
-                    replace_toolchain_str = f'''
-{compile_param.toolchain_type} = "{compile_param.toolchain_dir}"'''
-            pre_content += replace_toolchain_str + '\n'
+            toolchain_path = (
+                oebuild_const.NATIVE_GCC_MAP
+                if compile_param.build_in == oebuild_const.BUILD_IN_DOCKER
+                else compile_param.toolchain_dir
+            )
+            has_external_gcc = (
+                re.search(
+                    rf'^{re.escape(oebuild_const.EXTERNAL_GCC)}',
+                    self.content,
+                    re.MULTILINE,
+                )
+                is not None
+            )
+            toolchain_type = (
+                compile_param.toolchain_type.replace(
+                    oebuild_const.EXTERNAL, oebuild_const.EXTERNAL_GCC
+                )
+                if has_external_gcc
+                else compile_param.toolchain_type
+            )
+            pre_content += f'\n{toolchain_type} = "{toolchain_path}"\n'
 
         return pre_content
 
@@ -309,12 +303,21 @@ class LocalConf:
             and local_conf is not None
             and local_conf != ''
         ):
-            # check if exists remark sysmbol, if exists and replace it
+            # check if exists remark symbol, if exists and replace it
             self.content += f'\n{user_content_flag}\n'
             for line in local_conf.split('\n'):
                 if line.startswith('#'):
-                    r_line = line.lstrip('#').strip(' ')
-                    self.content = self.content.replace(r_line, line)
+                    r_line = line.lstrip('#').strip()
+                    if r_line:
+                        lines = self.content.split('\n')
+                        replaced = False
+                        for idx, existing in enumerate(lines):
+                            if existing.strip() == r_line:
+                                lines[idx] = line
+                                replaced = True
+                        if replaced:
+                            self.content = '\n'.join(lines)
+                            continue
                 if line.strip(' ') == 'None':
                     continue
                 self.content += line + '\n'

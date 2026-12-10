@@ -93,30 +93,19 @@ class InHost(BaseBuild):
         self,
     ):
         with subprocess.Popen(
-            'bash build.sh',
-            shell=True,
+            ['bash', 'build.sh'],
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             encoding='utf-8',
+            errors='replace',
             text=True,
         ) as s_p:
-            if s_p.returncode is not None and s_p.returncode != 0:
-                err_msg = ''
-                if s_p.stderr is not None:
-                    for line in s_p.stderr:
-                        err_msg.join(line)
-                    raise ValueError(err_msg)
-            res = None
-            while res is None:
-                res = s_p.poll()
-                if s_p.stdout is not None:
-                    for line in s_p.stdout:
-                        logger.info(line.strip('\n'))
-                if s_p.stderr is not None:
-                    for line in s_p.stderr:
-                        logger.error(line.strip('\n'))
-            if res != 0:
-                sys.exit(res)
+            if s_p.stdout is not None:
+                for line in s_p.stdout:
+                    logger.info(line.rstrip('\n'))
+            returncode = s_p.wait()
+        if returncode != 0:
+            sys.exit(returncode)
 
     def _mk_build_sh(self, nativesdk_dir, build_dir):
         # get nativesdk environment path automatic for next step
@@ -162,8 +151,22 @@ class InHost(BaseBuild):
         self,
     ):
         """
-        Bitbake will initialize the compilation environment by reading
-        the user initialization script first, then making directional
-        substitutions, and finally writing the initialization script
+        Bitbake will initialize the compilation environment by running
+        build.sh and verifying that initialization succeeds.
         """
-        subprocess.getoutput('bash build.sh')
+        res = subprocess.run(
+            ['bash', 'build.sh'],
+            capture_output=True,
+            encoding='utf-8',
+            errors='replace',
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            err_output = (res.stderr or res.stdout or '').strip()
+            logger.error(
+                'bitbake init failed with exit code %s: %s',
+                res.returncode,
+                err_output,
+            )
+            sys.exit(res.returncode)
